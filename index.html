@@ -45,6 +45,10 @@ header button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .swatches i{width:26px;height:26px;border-radius:7px;border:2px solid #fff3;display:block;cursor:pointer}
 #toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:#000c;border:1px solid var(--border);padding:9px 14px;border-radius:10px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:80%;text-align:center}
 #toast.show{opacity:1}
+.ctxmenu{position:fixed;z-index:50;min-width:210px;background:#1b1f29;border:1px solid #343c4c;border-radius:10px;padding:5px;box-shadow:0 12px 32px #0009}
+.ctxmenu button{display:block;width:100%;text-align:left;padding:9px 10px;border:0;border-radius:7px;background:transparent;color:#e4eaf5;font:13px inherit;cursor:pointer}
+.ctxmenu button:hover{background:#2b3d5c}
+.ctxmenu hr{border:0;border-top:1px solid #343c4c;margin:4px 2px}
 .row{display:flex;gap:8px;align-items:center;margin-top:8px}
 .row button{width:auto;flex:1;margin:0;padding:9px;font-size:12px;border:1px solid var(--border);border-radius:9px;background:var(--ctl);color:var(--text)}
 </style>
@@ -95,6 +99,7 @@ header button.on{background:var(--accent);border-color:var(--accent);color:#fff}
     <div class="row"><button id="pDel">Удалить узел</button><button id="pAddChild">＋ Дочерний</button></div>
   </div>
   <div id="toast"></div>
+  <div id="ctx" class="ctxmenu hidden"></div>
 </div>
 
 <script src="firebase-config.js"></script>
@@ -321,7 +326,34 @@ canvas.addEventListener('pointerup',endPointer);
 canvas.addEventListener('pointercancel',endPointer);
 canvas.addEventListener('dblclick',ev=>{ const w=W(screenPos(ev)),n=hitNode(w); if(n){ sel=new Set([n.id]); expanded=expanded===n.id?null:n.id; updateSheet(); draw(); } });
 canvas.addEventListener('wheel',ev=>{ ev.preventDefault(); const p=screenPos(ev),old=zoom; zoom=Math.max(.3,Math.min(3,zoom*(ev.deltaY<0?1.12:1/1.12))); panX=p.x-(p.x-panX)*zoom/old; panY=p.y-(p.y-panY)*zoom/old; draw(); },{passive:false});
-canvas.addEventListener('contextmenu',ev=>{ ev.preventDefault(); const w=W(screenPos(ev)); addNode(w); });
+function addChildAt(w){ const p=primary(); const n=addNode(w); if(p) addLink(p.id,n.id); }
+function showCtx(x,y,n,w){
+  const m=$('ctx'); m.innerHTML='';
+  const item=(text,fn)=>{ const b=document.createElement('button'); b.textContent=text; b.onclick=()=>{ m.classList.add('hidden'); fn(); }; m.appendChild(b); };
+  if(n) item('✎ Переименовать (F2)',()=>{ sel=new Set([n.id]); updateSheet(); });
+  item('＋ Добавить узел здесь',()=>addNode(w));
+  item('＋ Дочерний узел',()=>addChildAt(w));
+  if(n) item('⤳ Связать с выбранным',()=>{ const p=primary(); if(p&&p.id!==n.id) addLink(p.id,n.id); });
+  m.appendChild(document.createElement('hr'));
+  if(n) item('↗ Открыть ссылку',()=>{ if(n.link) location.href=n.link.startsWith('http')?n.link:'https://'+n.link; else toast('Ссылки нет'); });
+  item('✕ Удалить выбранные',del);
+  m.style.left=Math.min(x,window.innerWidth-230)+'px';
+  m.style.top=Math.min(y,window.innerHeight-m.offsetHeight-10)+'px';
+  m.classList.remove('hidden');
+}
+canvas.addEventListener('contextmenu',ev=>{
+  ev.preventDefault();
+  const p=screenPos(ev),w=W(p),n=hitNode(w);
+  if((ctrlOn||ev.ctrlKey)&&n){ if(!sel.has(n.id)) sel=new Set([n.id]); del(); return; }   // Ctrl+ПКМ — удалить
+  if((shiftOn||ev.shiftKey)&&n){
+    if(!connectMode){ connectMode={from:n.id}; $('bLine').classList.add('on'); toast('Коснитесь второго узла'); }
+    else if(connectMode.from!==n.id){ addLink(connectMode.from,n.id); connectMode=null; $('bLine').classList.remove('on'); toast('Линия создана'); }
+    draw(); return;
+  }
+  if(n&&!sel.has(n.id)){ sel=new Set([n.id]); updateSheet(); }
+  showCtx(ev.clientX,ev.clientY,n,w);
+});
+document.addEventListener('pointerdown',e=>{ if(!$('ctx').contains(e.target)) $('ctx').classList.add('hidden'); });
 
 /* ---------- UI ---------- */
 function addNode(w){ const n=node(w.x,w.y); S.nodes.push(n); sel=new Set([n.id]); mark(); updateSheet(); draw(); return n; }
@@ -344,7 +376,8 @@ $('bHelp').onclick=()=>alert(
   '• Shift + ЛКМ = кнопка Shift вверху + перетаскивание поля — сдвиг карты.\n' +
   '• Shift + ПКМ = кнопка Shift + касание двух узлов — линия.\n' +
   '  Также линия: точка ➰ под узлом или кнопка ⤳ Линия.\n' +
-  '• Ctrl + ПКМ = удаление: выделите узел рамкой и нажмите ✕ Удалить.\n' +
+  '• ПКМ = контекстное меню: добавить узел/дочерний, связь, открыть ссылку, удалить.\n' +
+  '• Ctrl + ПКМ по узлу = удалить одним нажатием; Shift + ПКМ по двум узлам = линия.\n' +
   '• Колесо мыши = кнопки ＋ / － или жест двумя пальцами — масштаб.\n' +
   '• ⓘ в углу узла или двойной клик — пояснение; F2 заменено полем «Название».\n' +
   '• ↗ — ссылка, 📄 — файл.');
