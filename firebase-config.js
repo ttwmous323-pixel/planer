@@ -1,7 +1,5 @@
-// Откройте файл и замените ЗНАЧЕНИЯ на свои из Firebase Console:
-// Проект -> "Обзор" -> "Добавить приложение" (веб, значок </>) -> конфигурация.
-// Нужны только apiKey и projectId.
+// PLANER: ключи из Firebase Console (проект planer-b19ba)
 window.PLANER_CONFIG = {
-  apiKey: 'ВАШ_API_KEY',
-  projectId: 'ВАШ_PROJECT_ID'
+  apiKey: 'AIzaSyDCmJoLO0wGhQuKKmy1oY-TjjxcqbRoNmA',
+  projectId: 'planer-b19ba'
 };
