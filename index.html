@@ -71,6 +71,11 @@ header button.on{background:var(--accent);border-color:var(--accent);color:#fff}
     <button id="bLink">↗ Ссылка</button>
     <button id="bFile">📁 Файл</button>
     <button id="bFit">◧ Вместить</button>
+    <button id="bCtrl">Ctrl</button>
+    <button id="bShift">Shift</button>
+    <button id="bZoomIn">＋</button>
+    <button id="bZoomOut">－</button>
+    <button id="bHelp">?</button>
     <button id="bSync">⟳ Синхрониз.</button>
     <button id="bOut">Выйти</button>
   </header>
@@ -106,6 +111,7 @@ let token = localStorage.getItem('planer_token') || '';
 let uid = localStorage.getItem('planer_uid') || '';
 let email = localStorage.getItem('planer_email') || '';
 let sel = new Set(), expanded = null, hover = null, connectMode = false;
+let ctrlOn = false, shiftOn = false;
 let panX = 0, panY = 0, zoom = 1;
 let drag = null, pan = null, band = null, pinch = null;
 let pointers = new Map(), longPress = null, suppressClick = false;
@@ -184,6 +190,7 @@ function C(p){ return {x:p.x*zoom+panX, y:p.y*zoom+panY}; }
 function screenPos(ev){ const r=canvas.getBoundingClientRect(); return {x:ev.clientX-r.left,y:ev.clientY-r.top}; }
 function hitNode(p){ for(let i=S.nodes.length-1;i>=0;i--){ const n=S.nodes[i]; const cx=n.x+n.w/2, cy=n.y+n.h/2, rx=n.w/2, ry=n.h/2; if(n.shape===2){ if(p.x>=n.x&&p.x<=n.x+n.w&&p.y>=n.y&&p.y<=n.y+n.h) return n; } else { const a=(p.x-cx)/rx,b=(p.y-cy)/ry; if(a*a+b*b<=1) return n; } } return null; }
 function near(p,q,r){ return (p.x-q.x)**2+(p.y-q.y)**2<=r*r; }
+function nearBadge(p,badge,r){ const s=C(badge); return (p.x-s.x)**2+(p.y-s.y)**2<=r*r; }
 const badgeInfo=n=>({x:n.x+9,y:n.y+9});
 const badgeLink=n=>({x:n.x+n.w-9,y:n.y+9});
 const badgeFile=n=>({x:n.x+n.w-9,y:n.y+n.h-9});
@@ -251,27 +258,47 @@ function wrapText(text,x,y,maxW,lh){ const words=text.split(/\s+/); let line='',
 /* ---------- ввод ---------- */
 canvas.addEventListener('pointerdown',ev=>{
   canvas.setPointerCapture(ev.pointerId); pointers.set(ev.pointerId,screenPos(ev));
-  if(pointers.size===2){ const pts=[...pointers.values()]; pinch={d:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y),z:zoom,s:{x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2}}; drag=pan=band=null; return; }
+  if(pointers.size===2){
+    const pts=[...pointers.values()]; const mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
+    pinch={d:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y),z:zoom,s:mid,world:W(mid)};
+    drag=pan=band=null; return;
+  }
   const p=screenPos(ev), w=W(p), n=hitNode(w);
-  if(ev.pointerType==='touch'||ev.pointerType==='pen') longPress=setTimeout(()=>{ if(!drag&&!pan&&!band){ addNode(w); suppressClick=true; toast('Узел добавлен'); } },550);
-  if(connectMode){ if(n){ if(!connectMode.from) connectMode.from=n.id; else if(connectMode.from!==n.id){ addLink(connectMode.from,n.id); connectMode.from=null; connectMode=false; $('bLine').classList.remove('on'); toast('Линия создана'); } draw(); } return; }
+  // Shift + узел = линия (аналог Shift + ПКМ на ПК)
+  if(shiftOn&&n){
+    if(!connectMode){ connectMode={from:n.id}; $('bLine').classList.add('on'); toast('Коснитесь второго узла — линия'); }
+    else if(connectMode.from!==n.id){ addLink(connectMode.from,n.id); connectMode=null; $('bLine').classList.remove('on'); toast('Линия создана'); }
+    draw(); return;
+  }
+  if(connectMode){ if(n){ if(!connectMode.from) connectMode.from=n.id; else if(connectMode.from!==n.id){ addLink(connectMode.from,n.id); connectMode=null; $('bLine').classList.remove('on'); toast('Линия создана'); } draw(); } return; }
   if(n){
-    if(near(w,badgeInfo(n),13/zoom)){ sel=new Set([n.id]); expanded=expanded===n.id?null:n.id; updateSheet(); draw(); return; }
-    if(near(w,badgeLink(n),13/zoom)){ if(n.link) location.href=n.link.startsWith('http')?n.link:'https://'+n.link; else toast('Ссылки нет'); return; }
-    if(near(w,badgeFile(n),13/zoom)){ openFile(n); return; }
-    if(near(w,badgeConn(n),13/zoom)){ connectMode={from:n.id}; $('bLine').classList.add('on'); toast('Коснитесь второго узла'); draw(); return; }
+    // Кнопки узла — большая зона нажатия для пальца
+    if(nearBadge(p,badgeInfo(n),20)){ sel=new Set([n.id]); expanded=expanded===n.id?null:n.id; updateSheet(); draw(); return; }
+    if(nearBadge(p,badgeLink(n),20)){ if(n.link) location.href=n.link.startsWith('http')?n.link:'https://'+n.link; else toast('Ссылки нет'); return; }
+    if(nearBadge(p,badgeFile(n),20)){ openFile(n); return; }
+    if(nearBadge(p,badgeConn(n),22)){ connectMode={from:n.id}; $('bLine').classList.add('on'); toast('Коснитесь второго узла'); draw(); return; }
     if(!sel.has(n.id)) sel=new Set([n.id]);
+    // Обычное перетаскивание узла — как ЛКМ на ПК
     drag={start:w,orig:new Map([...sel].map(id=>{const q=S.nodes.find(x=>x.id===id);return [id,{x:q.x,y:q.y}];}))};
     updateSheet(); draw();
   } else {
-    if(ev.shiftKey||ev.button===1){ pan={p}; } else { band={a:w,b:w}; sel.clear(); updateSheet(); }
+    if(ctrlOn){ addNode(w); return; }                    // Ctrl + ЛКМ — новый узел
+    if(shiftOn||ev.button===1){ pan={p}; }               // Shift + ЛКМ — сдвиг карты
+    else { band={a:w,b:w}; sel.clear(); updateSheet(); }  // ЛКМ по полю — рамка выделения
     draw();
   }
 });
 canvas.addEventListener('pointermove',ev=>{
   if(!pointers.has(ev.pointerId)) return;
-  const p=screenPos(ev); pointers.set(ev.pointerId,p);
-  if(pinch&&pointers.size>=2){ const pts=[...pointers.values()]; const d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); const nz=Math.max(.3,Math.min(3,pinch.z*d/pinch.d)); panX=pinch.s.x-(pinch.s.x-panX)*nz/zoom; panY=pinch.s.y-(pinch.s.y-panY)*nz/zoom; zoom=nz; draw(); return; }
+  const p=screenPos(ev); pointers.set(ev.pointerId,p); clearTimeout(longPress);
+  if(pinch&&pointers.size>=2){
+    const pts=[...pointers.values()]; const d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+    const mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
+    zoom=Math.max(.3,Math.min(3,pinch.z*d/pinch.d));
+    // как колесо мыши на ПК: масштаб вокруг точки, где начали жест
+    panX=pinch.s.x-pinch.world.x*zoom; panY=pinch.s.y-pinch.world.y*zoom;
+    draw(); return;
+  }
   const w=W(p);
   if(drag){ const dx=w.x-drag.start.x,dy=w.y-drag.start.y; drag.orig.forEach((o,id)=>{ const n=S.nodes.find(x=>x.id===id); if(n){ n.x=Math.round((o.x+dx)/20)*20; n.y=Math.round((o.y+dy)/20)*20; } }); draw(); return; }
   if(band){ band.b=w; draw(); return; }
@@ -305,6 +332,23 @@ function fit(){ if(!S.nodes.length) return; const minx=Math.min(...S.nodes.map(n
 $('bAdd').onclick=()=>addNode({x:(canvas.clientWidth/2-panX)/zoom,y:(canvas.clientHeight/2-panY)/zoom});
 $('bLine').onclick=()=>{ if(connectMode){ connectMode=false; } else connectMode={from:null}; $('bLine').classList.toggle('on',!!connectMode); draw(); };
 $('bDel').onclick=del; $('bFit').onclick=fit;
+$('bCtrl').onclick=()=>{ ctrlOn=!ctrlOn; $('bCtrl').classList.toggle('on',ctrlOn); if(ctrlOn) shiftOn=false; $('bShift').classList.remove('on'); toast(ctrlOn?'Ctrl: касание пустого места = новый узел':'Ctrl выключен'); };
+$('bShift').onclick=()=>{ shiftOn=!shiftOn; $('bShift').classList.toggle('on',shiftOn); if(shiftOn) ctrlOn=false; $('bCtrl').classList.remove('on'); toast(shiftOn?'Shift: тяните поле = сдвиг карты; два узла = линия':'Shift выключен'); };
+$('bZoomIn').onclick=()=>{ zoomByScreen(1.25); };
+$('bZoomOut').onclick=()=>{ zoomByScreen(1/1.25); };
+$('bHelp').onclick=()=>alert(
+  'Управление — такое же, как в программе на ПК:\n\n' +
+  '• ЛКМ = простое касание/перетаскивание пальцем:\n' +
+  '  перетащить узел — двигать; тянуть по пустому месту — рамка выделения.\n' +
+  '• Ctrl + ЛКМ = кнопка Ctrl вверху + касание пустого места — новый узел.\n' +
+  '• Shift + ЛКМ = кнопка Shift вверху + перетаскивание поля — сдвиг карты.\n' +
+  '• Shift + ПКМ = кнопка Shift + касание двух узлов — линия.\n' +
+  '  Также линия: точка ➰ под узлом или кнопка ⤳ Линия.\n' +
+  '• Ctrl + ПКМ = удаление: выделите узел рамкой и нажмите ✕ Удалить.\n' +
+  '• Колесо мыши = кнопки ＋ / － или жест двумя пальцами — масштаб.\n' +
+  '• ⓘ в углу узла или двойной клик — пояснение; F2 заменено полем «Название».\n' +
+  '• ↗ — ссылка, 📄 — файл.');
+function zoomByScreen(f){ const old=zoom; zoom=Math.max(.3,Math.min(3,zoom*f)); const cx=canvas.clientWidth/2,cy=canvas.clientHeight/2; panX=cx-(cx-panX)*zoom/old; panY=cy-(cy-panY)*zoom/old; draw(); }
 $('bLink').onclick=()=>{ const n=primary(); if(n&&n.link) location.href=n.link.startsWith('http')?n.link:'https://'+n.link; else toast('Ссылки нет'); };
 $('bFile').onclick=()=>$('pPickFile').click();
 $('sheetClose').onclick=()=>{ $('sheet').classList.remove('open'); sel.clear(); expanded=null; draw(); };
