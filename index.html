@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#12151d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PLANER">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>PLANER</title>
+<style>
+:root{--bg:#12151d;--panel:#1b1f29;--ctl:#232834;--text:#e4eaf5;--muted:#949eb2;--accent:#4c9aff;--border:#343c4c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+.hidden{display:none!important}
+.screen{position:fixed;inset:0}
+#auth{display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 50% 20%,#1e2740,#12151d 70%)}
+.authbox{width:100%;max-width:360px;background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:24px;box-shadow:0 20px 60px #0008}
+.logo{font-size:30px;font-weight:700;letter-spacing:2px;text-align:center;margin-bottom:4px}
+.logo small{display:block;font-size:12px;font-weight:400;letter-spacing:0;color:var(--muted);margin-top:4px}
+.tabs{display:flex;gap:8px;margin:20px 0 14px}
+.tabs button{flex:1;padding:9px;border-radius:10px;border:1px solid var(--border);background:var(--ctl);color:var(--muted);font-weight:600}
+.tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+label{display:block;color:var(--muted);font-size:12px;margin:12px 0 5px}
+input,select,textarea{width:100%;padding:10px 11px;border-radius:10px;border:1px solid var(--border);background:var(--ctl);color:var(--text);font:inherit;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+textarea{resize:vertical;min-height:64px}
+.btn{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-weight:700;font-size:15px}
+.btn.sec{background:var(--ctl);color:var(--text);border:1px solid var(--border)}
+#authMsg{min-height:18px;color:#ff8a8a;font-size:12px;margin-top:10px}
+#app{display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--border);overflow-x:auto;white-space:nowrap}
+header .brand{font-weight:800;letter-spacing:1px;margin-right:4px;color:var(--accent)}
+header button{flex:0 0 auto;padding:7px 10px;border-radius:9px;border:1px solid var(--border);background:var(--ctl);color:var(--text);font-size:12px}
+header button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#cv{flex:1;width:100%;touch-action:none;display:block}
+#sheet{position:absolute;left:0;right:0;bottom:0;max-height:56%;overflow-y:auto;background:#191d27f5;border-top:1px solid var(--border);border-radius:16px 16px 0 0;padding:12px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .2s;backdrop-filter:blur(8px)}
+#sheet.open{transform:translateY(0)}
+#sheet h3{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;color:var(--muted)}
+#sheet h3 span{color:var(--accent);cursor:pointer}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.swatches{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.swatches i{width:26px;height:26px;border-radius:7px;border:2px solid #fff3;display:block;cursor:pointer}
+#toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:#000c;border:1px solid var(--border);padding:9px 14px;border-radius:10px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:80%;text-align:center}
+#toast.show{opacity:1}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px}
+.row button{width:auto;flex:1;margin:0;padding:9px;font-size:12px;border:1px solid var(--border);border-radius:9px;background:var(--ctl);color:var(--text)}
+</style>
+</head>
+<body>
+<div id="auth" class="screen">
+  <div class="authbox">
+    <div class="logo">PLANER<small>карты и схемы · синхронизация</small></div>
+    <div class="tabs"><button id="tabLogin" class="on">Вход</button><button id="tabReg">Регистрация</button></div>
+    <label>Почта</label><input id="aEmail" type="email" autocomplete="email" placeholder="you@mail.com">
+    <label>Пароль (минимум 6 символов)</label><input id="aPass" type="password" autocomplete="current-password" placeholder="••••••">
+    <button id="aGo" class="btn">Войти</button>
+    <div id="authMsg"></div>
+    <div class="row"><button id="aSkip" class="btn sec">Работать без аккаунта (локально)</button></div>
+  </div>
+</div>
+
+<div id="app" class="screen hidden">
+  <header>
+    <span class="brand">PLANER</span>
+    <button id="bAdd">＋ Узел</button>
+    <button id="bLine">⤳ Линия</button>
+    <button id="bDel">✕ Удалить</button>
+    <button id="bLink">↗ Ссылка</button>
+    <button id="bFile">📁 Файл</button>
+    <button id="bFit">◧ Вместить</button>
+    <button id="bSync">⟳ Синхрониз.</button>
+    <button id="bOut">Выйти</button>
+  </header>
+  <canvas id="cv"></canvas>
+  <div id="sheet">
+    <h3>Свойства узла <span id="sheetClose">✕ закрыть</span></h3>
+    <label>Название</label><input id="pText">
+    <label>Пояснение (клик по ⓘ или двойной клик)</label><textarea id="pDesc"></textarea>
+    <label>Ссылка</label><input id="pLink">
+    <label>Файл</label><div class="row"><button id="pPickFile">Выбрать файл</button><button id="pOpenFile">Открыть</button></div>
+    <div id="pFileName" style="color:var(--muted);font-size:11px;margin-top:5px;word-break:break-all"></div>
+    <label>Цвет</label><div class="swatches" id="pColors"></div>
+    <div class="grid2">
+      <div><label>Форма</label><select id="pShape"><option value="0">Овал</option><option value="1" selected>Скруглённый</option><option value="2">Прямоугольник</option></select></div>
+      <div><label>Размер</label><select id="pSize"><option value="s">Малый</option><option value="m" selected>Средний</option><option value="l">Большой</option></select></div>
+    </div>
+    <div class="row"><button id="pDel">Удалить узел</button><button id="pAddChild">＋ Дочерний</button></div>
+  </div>
+  <div id="toast"></div>
+</div>
+
+<script src="firebase-config.js"></script>
+<script>
+'use strict';
+const CFG = window.PLANER_CONFIG || { apiKey:'', projectId:'' };
+const AUTH = 'https://identitytoolkit.googleapis.com/v1/accounts:';
+const FS = () => `https://firestore.googleapis.com/v1/projects/${CFG.projectId}/databases/(default)/documents/plans`;
+const $ = id => document.getElementById(id);
+const canvas = $('cv'), ctx = canvas.getContext('2d');
+let dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+let S = { nodes:[], links:[], meta:{ updated:0 } };
+let token = localStorage.getItem('planer_token') || '';
+let uid = localStorage.getItem('planer_uid') || '';
+let email = localStorage.getItem('planer_email') || '';
+let sel = new Set(), expanded = null, hover = null, connectMode = false;
+let panX = 0, panY = 0, zoom = 1;
+let drag = null, pan = null, band = null, pinch = null;
+let pointers = new Map(), longPress = null, suppressClick = false;
+let syncTimer = null, syncing = false;
+
+function uidNew(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,9); }
+function node(x,y){ return { id:uidNew(), text:'Новый узел', desc:'', link:'', file:null, x:Math.round(x/20)*20, y:Math.round(y/20)*20, w:170, h:56, color:'#e7ebf2', shape:1 }; }
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),2200); }
+function primary(){ return sel.size ? S.nodes.find(n=>sel.has(n.id)) : null; }
+function mark(){ S.meta.updated = Date.now(); localStorage.setItem('planer_doc', JSON.stringify(S)); scheduleSync(); }
+function scheduleSync(){ if(!token) return; clearTimeout(syncTimer); syncTimer=setTimeout(cloudPut, 1800); }
+
+/* ---------- аккаунт и облако ---------- */
+let regMode = false;
+$('tabLogin').onclick = ()=>{ regMode=false; $('tabLogin').classList.add('on'); $('tabReg').classList.remove('on'); $('aGo').textContent='Войти'; };
+$('tabReg').onclick = ()=>{ regMode=true; $('tabReg').classList.add('on'); $('tabLogin').classList.remove('on'); $('aGo').textContent='Зарегистрироваться'; };
+$('aGo').onclick = async ()=>{
+  const e=$('aEmail').value.trim(), p=$('aPass').value;
+  $('authMsg').textContent='';
+  if(!CFG.apiKey || !CFG.projectId){ $('authMsg').textContent='Заполните firebase-config.js (apiKey и projectId)'; return; }
+  if(!e || p.length<6){ $('authMsg').textContent='Введите почту и пароль от 6 символов'; return; }
+  try{
+    const path = regMode ? 'signUp' : 'signInWithPassword';
+    const r = await fetch(AUTH+path+'?key='+CFG.apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:e,password:p,returnSecureToken:true})});
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error && j.error.message || 'Ошибка входа');
+    token=j.idToken; uid=j.localId; email=e;
+    localStorage.setItem('planer_token',token); localStorage.setItem('planer_uid',uid); localStorage.setItem('planer_email',e);
+    $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
+    resize(); await cloudGet(true); draw(); toast('Синхронизация включена');
+  }catch(err){ $('authMsg').textContent=err.message; }
+};
+$('aSkip').onclick = ()=>{ $('auth').classList.add('hidden'); $('app').classList.remove('hidden'); resize(); loadLocal(); draw(); };
+$('bOut').onclick = ()=>{ token=''; uid=''; localStorage.removeItem('planer_token'); localStorage.removeItem('planer_uid'); $('app').classList.add('hidden'); $('auth').classList.remove('hidden'); };
+
+async function cloudGet(force){
+  if(!token || !uid) return;
+  try{
+    const r = await fetch(`${FS()}/${uid}`,{headers:{Authorization:'Bearer '+token}});
+    if(r.status===404){ if(force) toast('В облаке ещё нет карты — создайте её'); return; }
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const j = await r.json();
+    const raw = j.fields && j.fields.data && j.fields.data.stringValue;
+    if(!raw) return;
+    const remote = JSON.parse(raw);
+    const local = JSON.parse(localStorage.getItem('planer_doc')||'null');
+    if(force || !local || (remote.meta&&remote.meta.updated||0) > (local.meta&&local.meta.updated||0)){
+      S = remote; S.nodes=S.nodes||[]; S.links=S.links||[]; S.meta=S.meta||{updated:0};
+      localStorage.setItem('planer_doc',JSON.stringify(S)); sel.clear(); expanded=null; draw(); updateSheet();
+      if(force) toast('Карта загружена из облака');
+    }
+  }catch(err){ toast('Ошибка загрузки: '+err.message); }
+}
+async function cloudPut(){
+  if(!token || !uid || syncing) return;
+  syncing=true;
+  try{
+    const r = await fetch(`${FS()}/${uid}?updateMask.fieldPaths=data`,{
+      method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+      body:JSON.stringify({fields:{data:{stringValue:JSON.stringify(S)}}})
+    });
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    toast('✓ Синхронизировано');
+  }catch(err){ toast('Ошибка сохранения: '+err.message); }
+  syncing=false;
+}
+$('bSync').onclick = async ()=>{ if(!token){ toast('Войдите в аккаунт для синхронизации'); return; } await cloudGet(true); await cloudPut(); };
+
+function loadLocal(){ try{ const j=JSON.parse(localStorage.getItem('planer_doc')||'null'); if(j&&j.nodes){ S=j; return; } }catch(e){} S={nodes:[node(0,0)],links:[],meta:{updated:Date.now()}}; S.nodes[0].text='PLANER'; S.nodes[0].desc=''; mark(); }
+
+/* ---------- геометрия и отрисовка ---------- */
+function resize(){ const r=canvas.getBoundingClientRect(); canvas.width=Math.round(r.width*dpr); canvas.height=Math.round(r.height*dpr); draw(); }
+window.addEventListener('resize',resize);
+function W(p){ return {x:(p.x-panX)/zoom, y:(p.y-panY)/zoom}; }
+function C(p){ return {x:p.x*zoom+panX, y:p.y*zoom+panY}; }
+function screenPos(ev){ const r=canvas.getBoundingClientRect(); return {x:ev.clientX-r.left,y:ev.clientY-r.top}; }
+function hitNode(p){ for(let i=S.nodes.length-1;i>=0;i--){ const n=S.nodes[i]; const cx=n.x+n.w/2, cy=n.y+n.h/2, rx=n.w/2, ry=n.h/2; if(n.shape===2){ if(p.x>=n.x&&p.x<=n.x+n.w&&p.y>=n.y&&p.y<=n.y+n.h) return n; } else { const a=(p.x-cx)/rx,b=(p.y-cy)/ry; if(a*a+b*b<=1) return n; } } return null; }
+function near(p,q,r){ return (p.x-q.x)**2+(p.y-q.y)**2<=r*r; }
+const badgeInfo=n=>({x:n.x+9,y:n.y+9});
+const badgeLink=n=>({x:n.x+n.w-9,y:n.y+9});
+const badgeFile=n=>({x:n.x+n.w-9,y:n.y+n.h-9});
+const badgeConn=n=>({x:n.x+n.w/2,y:n.y+n.h-1});
+function roundRectPath(x,y,w,h,r){ ctx.beginPath(); r=Math.min(r,w/2,h/2); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function shapePath(n,x,y,w,h){ if(n.shape===0){ ctx.beginPath(); ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,7); } else if(n.shape===2){ ctx.beginPath(); ctx.rect(x,y,w,h); } else roundRectPath(x,y,w,h,Math.min(16,h/2.6)); }
+function shade(hex,k){ const c=hex.replace('#',''); let r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16); const f=v=>Math.round(k>0?v+(255-v)*k:v*(1+k)); return `rgb(${f(r)},${f(g)},${f(b)})`; }
+function dark(hex){ const c=hex.replace('#',''); const r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16); return (r*299+g*587+b*114)/1000<150; }
+function edgePoint(n,t){ const cx=n.x+n.w/2,cy=n.y+n.h/2,dx=t.x-cx,dy=t.y-cy; const len=Math.hypot(dx,dy)||1; const rx=n.w/2,ry=n.h/2; if(n.shape===2){ const k=Math.min(rx/Math.max(Math.abs(dx),.001),ry/Math.max(Math.abs(dy),.001)); return {x:cx+dx*k,y:cy+dy*k}; } const k=1/Math.sqrt((dx/rx)**2+(dy/ry)**2); return {x:cx+dx*k,y:cy+dy*k}; }
+function draw(){
+  if(!canvas.width) return;
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,canvas.width/dpr,canvas.height/dpr);
+  ctx.fillStyle='#12151d'; ctx.fillRect(0,0,canvas.width/dpr,canvas.height/dpr);
+  ctx.setTransform(dpr*zoom,0,0,dpr*zoom,dpr*panX,dpr*panY);
+  const left=-panX/zoom, top=-panY/zoom, right=(canvas.width/dpr-panX)/zoom, bottom=(canvas.height/dpr-panY)/zoom;
+  ctx.lineWidth=1/zoom; ctx.strokeStyle='rgba(80,95,120,.13)'; ctx.beginPath();
+  for(let x=Math.floor(left/100)*100;x<right;x+=100){ ctx.moveTo(x,top); ctx.lineTo(x,bottom); }
+  for(let y=Math.floor(top/100)*100;y<bottom;y+=100){ ctx.moveTo(left,y); ctx.lineTo(right,y); }
+  ctx.stroke();
+  ctx.fillStyle='#2a3140'; for(let x=Math.floor(left/20)*20;x<right;x+=20) for(let y=Math.floor(top/20)*20;y<bottom;y+=20){ ctx.beginPath(); ctx.arc(x,y,1.2/zoom,0,7); ctx.fill(); }
+  // связи
+  S.links.forEach(l=>{ const a=S.nodes.find(n=>n.id===l.from), b=S.nodes.find(n=>n.id===l.to); if(!a||!b) return;
+    const ac={x:a.x+a.w/2,y:a.y+a.h/2}, bc={x:b.x+b.w/2,y:b.y+b.h/2}; const dx=bc.x-ac.x,dy=bc.y-ac.y;
+    if(Math.abs(dx)<1&&Math.abs(dy)<1) return; let p1,p2,c1,c2;
+    if(Math.abs(dx)>Math.abs(dy)*1.15){ const rightward=dx>0; p1={x:rightward?a.x+a.w:a.x,y:ac.y}; p2={x:rightward?b.x:b.x+b.w,y:bc.y}; const k=Math.max(26,Math.min(150,Math.abs(p2.x-p1.x)*.46)); c1={x:p1.x+(rightward?k:-k),y:p1.y+dy*.06}; c2={x:p2.x+(rightward?-k:k),y:p2.y-dy*.06}; }
+    else { const down=dy>0; p1={x:ac.x,y:down?a.y+a.h:a.y}; p2={x:bc.x,y:down?b.y:b.y+b.h}; const k=Math.max(26,Math.min(150,Math.abs(p2.y-p1.y)*.46)); c1={x:p1.x+dx*.06,y:p1.y+(down?k:-k)}; c2={x:p2.x-dx*.06,y:p2.y+(down?-k:k)}; }
+    ctx.lineCap='round'; ctx.strokeStyle='rgba(0,0,0,.22)'; ctx.lineWidth=3.8/zoom; ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.bezierCurveTo(c1.x,c1.y,c2.x,c2.y,p2.x,p2.y); ctx.stroke();
+    ctx.strokeStyle='rgba(135,146,165,.8)'; ctx.lineWidth=1.6/zoom; ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.bezierCurveTo(c1.x,c1.y,c2.x,c2.y,p2.x,p2.y); ctx.stroke();
+  });
+  // узлы
+  S.nodes.forEach(n=>drawNode(n));
+  if(band){ const x=Math.min(band.a.x,band.b.x),y=Math.min(band.a.y,band.b.y),w=Math.abs(band.b.x-band.a.x),h=Math.abs(band.b.y-band.a.y); ctx.fillStyle='rgba(76,154,255,.12)'; ctx.fillRect(x,y,w,h); ctx.strokeStyle='#4c9aff'; ctx.setLineDash([5,5]); ctx.lineWidth=1.4/zoom; ctx.strokeRect(x,y,w,h); ctx.setLineDash([]); }
+  if(expanded){ const n=S.nodes.find(x=>x.id===expanded); if(n) drawDesc(n); }
+}
+function drawNode(n){
+  const isSel=sel.has(n.id), isHover=hover===n.id;
+  ctx.save(); ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=12; ctx.shadowOffsetY=4;
+  shapePath(n,n.x,n.y,n.w,n.h); const g=ctx.createLinearGradient(0,n.y,0,n.y+n.h); g.addColorStop(0,shade(n.color,.16)); g.addColorStop(1,n.color); ctx.fillStyle=g; ctx.fill(); ctx.restore();
+  if(isSel){ ctx.strokeStyle='rgba(76,154,255,.35)'; ctx.lineWidth=7/zoom; shapePath(n,n.x-3,n.y-3,n.w+6,n.h+6); ctx.stroke(); }
+  ctx.strokeStyle=isSel?'#4c9aff':(isHover?'#fff':'rgba(255,255,255,.85)'); ctx.lineWidth=(isSel?2:1.3)/zoom; shapePath(n,n.x,n.y,n.w,n.h); ctx.stroke();
+  const label=n.text||'Без названия'; let fs=Math.max(10,Math.min(15,n.h/3.5)); ctx.font=`${dark(n.color)?'700':'400'} ${fs}px -apple-system,Segoe UI,sans-serif`;
+  while(fs>9 && ctx.measureText(label).width>n.w-26){ fs--; ctx.font=`${dark(n.color)?'700':'400'} ${fs}px -apple-system,Segoe UI,sans-serif`; }
+  ctx.fillStyle=dark(n.color)?'#fff':'#303a48'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(label,n.x+n.w/2,n.y+n.h/2);
+  ctx.textAlign='start'; ctx.textBaseline='alphabetic';
+  // бейджи
+  if(n.desc||isHover||isSel) badge(badgeInfo(n),'#5aaaa8','i',true);
+  if(n.link||isHover||isSel) badge(badgeLink(n),'#4c9aff','⛓',false);
+  if(n.file||isHover||isSel) badge(badgeFile(n),'#4aae84','▤',false);
+  const cp=badgeConn(n); ctx.beginPath(); ctx.arc(cp.x,cp.y,8/zoom,0,7); ctx.fillStyle='#161a23'; ctx.fill(); ctx.strokeStyle=isHover||isSel?'#4c9aff':'#6e7c8c'; ctx.lineWidth=2/zoom; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cp.x-3.5/zoom,cp.y); ctx.lineTo(cp.x+3.5/zoom,cp.y); ctx.moveTo(cp.x,cp.y-3.5/zoom); ctx.lineTo(cp.x,cp.y+3.5/zoom); ctx.stroke();
+}
+function badge(p,color,glyph,isText){ roundRectPath(p.x-11,p.y-11,22,22,7); ctx.fillStyle=color; ctx.fill(); ctx.fillStyle='#fff'; ctx.font=`700 ${isText?13:11}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(glyph,p.x,p.y); ctx.textAlign='start'; ctx.textBaseline='alphabetic'; }
+function drawDesc(n){
+  const text=n.desc||'Пояснения пока нет. Напишите его в панели свойств.';
+  ctx.font='12px -apple-system,Segoe UI,sans-serif'; const bw=272,bh=Math.min(320,Math.max(66,Math.ceil(ctx.measureText(text).width/245)*17+26));
+  let bx=n.x+n.w+24,by=n.y-10; const vl=-panX/zoom,vt=-panY/zoom,vr=(canvas.width/dpr-panX)/zoom,vb=(canvas.height/dpr-panY)/zoom;
+  if(bx+bw>vr-12){ bx=n.x-bw-24; if(bx<vl+10){ bx=n.x+n.w/2-bw/2; by=n.y+n.h+18; } }
+  bx=Math.max(vl+10,Math.min(bx,vr-bw-10)); by=Math.max(vt+10,Math.min(by,vb-bh-10));
+  roundRectPath(bx+3,by+4,bw,bh,12); ctx.fillStyle='rgba(0,0,0,.4)'; ctx.fill();
+  roundRectPath(bx,by,bw,bh,12); ctx.fillStyle='#1b1f29'; ctx.fill(); ctx.strokeStyle='#343c4c'; ctx.lineWidth=1.4/zoom; ctx.stroke();
+  ctx.fillStyle='#e4eaf5'; ctx.textAlign='left'; ctx.textBaseline='top'; wrapText(text,bx+13,by+12,bw-26,17); ctx.textAlign='start';
+}
+function wrapText(text,x,y,maxW,lh){ const words=text.split(/\s+/); let line='',yy=y; for(const w of words){ const t=line?line+' '+w:w; if(ctx.measureText(t).width>maxW&&line){ ctx.fillText(line,x,yy); yy+=lh; line=w; } else line=t; } if(line) ctx.fillText(line,x,yy); }
+
+/* ---------- ввод ---------- */
+canvas.addEventListener('pointerdown',ev=>{
+  canvas.setPointerCapture(ev.pointerId); pointers.set(ev.pointerId,screenPos(ev));
+  if(pointers.size===2){ const pts=[...pointers.values()]; pinch={d:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y),z:zoom,s:{x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2}}; drag=pan=band=null; return; }
+  const p=screenPos(ev), w=W(p), n=hitNode(w);
+  if(ev.pointerType==='touch'||ev.pointerType==='pen') longPress=setTimeout(()=>{ if(!drag&&!pan&&!band){ addNode(w); suppressClick=true; toast('Узел добавлен'); } },550);
+  if(connectMode){ if(n){ if(!connectMode.from) connectMode.from=n.id; else if(connectMode.from!==n.id){ addLink(connectMode.from,n.id); connectMode.from=null; connectMode=false; $('bLine').classList.remove('on'); toast('Линия создана'); } draw(); } return; }
+  if(n){
+    if(near(w,badgeInfo(n),13/zoom)){ sel=new Set([n.id]); expanded=expanded===n.id?null:n.id; updateSheet(); draw(); return; }
+    if(near(w,badgeLink(n),13/zoom)){ if(n.link) location.href=n.link.startsWith('http')?n.link:'https://'+n.link; else toast('Ссылки нет'); return; }
+    if(near(w,badgeFile(n),13/zoom)){ openFile(n); return; }
+    if(near(w,badgeConn(n),13/zoom)){ connectMode={from:n.id}; $('bLine').classList.add('on'); toast('Коснитесь второго узла'); draw(); return; }
+    if(!sel.has(n.id)) sel=new Set([n.id]);
+    drag={start:w,orig:new Map([...sel].map(id=>{const q=S.nodes.find(x=>x.id===id);return [id,{x:q.x,y:q.y}];}))};
+    updateSheet(); draw();
+  } else {
+    if(ev.shiftKey||ev.button===1){ pan={p}; } else { band={a:w,b:w}; sel.clear(); updateSheet(); }
+    draw();
+  }
+});
+canvas.addEventListener('pointermove',ev=>{
+  if(!pointers.has(ev.pointerId)) return;
+  const p=screenPos(ev); pointers.set(ev.pointerId,p);
+  if(pinch&&pointers.size>=2){ const pts=[...pointers.values()]; const d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); const nz=Math.max(.3,Math.min(3,pinch.z*d/pinch.d)); panX=pinch.s.x-(pinch.s.x-panX)*nz/zoom; panY=pinch.s.y-(pinch.s.y-panY)*nz/zoom; zoom=nz; draw(); return; }
+  const w=W(p);
+  if(drag){ const dx=w.x-drag.start.x,dy=w.y-drag.start.y; drag.orig.forEach((o,id)=>{ const n=S.nodes.find(x=>x.id===id); if(n){ n.x=Math.round((o.x+dx)/20)*20; n.y=Math.round((o.y+dy)/20)*20; } }); draw(); return; }
+  if(band){ band.b=w; draw(); return; }
+  if(pan){ panX+=p.x-pan.p.x; panY+=p.y-pan.p.y; pan.p=p; draw(); return; }
+  const h=hitNode(w); const id=h?h.id:null; if(id!==hover){ hover=id; draw(); }
+});
+function endPointer(ev){
+  clearTimeout(longPress);
+  const wasDrag=!!drag, wasBand=!!band;
+  pointers.delete(ev.pointerId);
+  if(pinch){ if(pointers.size<2){ pinch=null; mark(); } return; }
+  if(band){ const x=Math.min(band.a.x,band.b.x),y=Math.min(band.a.y,band.b.y),w=Math.abs(band.b.x-band.a.x),h=Math.abs(band.b.y-band.a.y); S.nodes.forEach(n=>{ if(n.x<x+w&&n.x+n.w>x&&n.y<y+h&&n.y+n.h>y) sel.add(n.id); }); band=null; updateSheet(); draw(); }
+  if(drag){ drag=null; mark(); }
+  if(pan){ pan=null; }
+  if(suppressClick){ suppressClick=false; return; }
+  const p=screenPos(ev),w=W(p),n=hitNode(w);
+  if(n&&!wasDrag&&!wasBand&&!suppressClick){ expanded=expanded===n.id?null:n.id; draw(); }
+}
+canvas.addEventListener('pointerup',endPointer);
+canvas.addEventListener('pointercancel',endPointer);
+canvas.addEventListener('dblclick',ev=>{ const w=W(screenPos(ev)),n=hitNode(w); if(n){ sel=new Set([n.id]); expanded=expanded===n.id?null:n.id; updateSheet(); draw(); } });
+canvas.addEventListener('wheel',ev=>{ ev.preventDefault(); const p=screenPos(ev),old=zoom; zoom=Math.max(.3,Math.min(3,zoom*(ev.deltaY<0?1.12:1/1.12))); panX=p.x-(p.x-panX)*zoom/old; panY=p.y-(p.y-panY)*zoom/old; draw(); },{passive:false});
+canvas.addEventListener('contextmenu',ev=>{ ev.preventDefault(); const w=W(screenPos(ev)); addNode(w); });
+
+/* ---------- UI ---------- */
+function addNode(w){ const n=node(w.x,w.y); S.nodes.push(n); sel=new Set([n.id]); mark(); updateSheet(); draw(); return n; }
+function addLink(a,b){ if(a===b) return; if(S.links.some(l=>l.from===a&&l.to===b)) return; S.links.push({from:a,to:b}); mark(); draw(); }
+function addChild(){ const p=primary(); if(!p){ addNode({x:panX+innerWidth/2,y:panY+innerHeight/2}); return; } const n=addNode({x:p.x+p.w+120,y:p.y+p.h/2}); addLink(p.id,n.id); }
+function del(){ if(!sel.size) return; S.nodes=S.nodes.filter(n=>!sel.has(n.id)); S.links=S.links.filter(l=>!sel.has(l.from)&&!sel.has(l.to)); sel.clear(); expanded=null; mark(); updateSheet(); draw(); }
+function fit(){ if(!S.nodes.length) return; const minx=Math.min(...S.nodes.map(n=>n.x))-60,miny=Math.min(...S.nodes.map(n=>n.y))-60,maxx=Math.max(...S.nodes.map(n=>n.x+n.w))+60,maxy=Math.max(...S.nodes.map(n=>n.y+n.h))+60; zoom=Math.max(.3,Math.min(1.4,Math.min((canvas.clientWidth-20)/(maxx-minx),(canvas.clientHeight-20)/(maxy-miny)))); panX=(canvas.clientWidth-(maxx-minx)*zoom)/2-minx*zoom; panY=(canvas.clientHeight-(maxy-miny)*zoom)/2-miny*zoom; draw(); }
+$('bAdd').onclick=()=>addNode({x:(canvas.clientWidth/2-panX)/zoom,y:(canvas.clientHeight/2-panY)/zoom});
+$('bLine').onclick=()=>{ if(connectMode){ connectMode=false; } else connectMode={from:null}; $('bLine').classList.toggle('on',!!connectMode); draw(); };
+$('bDel').onclick=del; $('bFit').onclick=fit;
+$('bLink').onclick=()=>{ const n=primary(); if(n&&n.link) location.href=n.link.startsWith('http')?n.link:'https://'+n.link; else toast('Ссылки нет'); };
+$('bFile').onclick=()=>$('pPickFile').click();
+$('sheetClose').onclick=()=>{ $('sheet').classList.remove('open'); sel.clear(); expanded=null; draw(); };
+
+const COLORS=['#e7ebf2','#4c9aff','#3fbf7f','#f2c94c','#f48fb1','#eb5757','#9b6ef0','#2dccc5','#1f2a44'];
+COLORS.forEach(c=>{ const i=document.createElement('i'); i.style.background=c; i.onclick=()=>{ const n=primary(); if(n){ n.color=c; mark(); draw(); } }; $('pColors').appendChild(i); });
+function updateSheet(){ const n=primary(); $('sheet').classList.toggle('open',!!n); if(!n) return;
+  $('pText').value=n.text; $('pDesc').value=n.desc; $('pLink').value=n.link; $('pShape').value=String(n.shape);
+  $('pSize').value=n.w>210?'l':(n.w<140?'s':'m'); $('pFileName').textContent=n.file?('📎 '+n.file.name):'';
+}
+function bindProp(id,key){ $(id).addEventListener('input',()=>{ const n=primary(); if(!n) return; n[key]=$(id).value; mark(); draw(); }); }
+bindProp('pText','text'); bindProp('pDesc','desc'); bindProp('pLink','link');
+$('pShape').onchange=()=>{ const n=primary(); if(n){ n.shape=+$('pShape').value; mark(); draw(); } };
+$('pSize').onchange=()=>{ const n=primary(); if(!n) return; const v=$('pSize').value; n.w=v==='l'?230:(v==='s'?130:170); n.h=v==='l'?68:56; mark(); draw(); };
+$('pPickFile').onchange=ev=>{ const f=ev.target.files[0]; const n=primary(); if(!f||!n) return;
+  if(f.size>1500000){ toast('Файл слишком большой (макс. 1.5 МБ)'); return; }
+  const r=new FileReader(); r.onload=()=>{ n.file={name:f.name,data:r.result}; mark(); updateSheet(); draw(); toast('Файл прикреплён'); }; r.readAsDataURL(f);
+};
+function openFile(n){ if(!n||!n.file){ toast('Файла нет'); return; } const a=document.createElement('a'); a.href=n.file.data; a.download=n.file.name; a.click(); }
+$('pOpenFile').onclick=()=>openFile(primary());
+$('pDel').onclick=del; $('pAddChild').onclick=addChild;
+
+if(token&&uid){
+  $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
+  try{ const j=JSON.parse(localStorage.getItem('planer_doc')||'null'); if(j&&j.nodes) S=j; }catch(e){}
+  if(!S.nodes.length){ S={nodes:[node(0,0)],links:[],meta:{updated:0}}; S.nodes[0].text='PLANER'; }
+} else loadLocal();
+resize();
+if(token&&uid) cloudGet(false).then(()=>{ resize(); draw(); });
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
